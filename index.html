@@ -1,0 +1,264 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Investor Portfolio Proposal — Accuvest</title>
+<link rel="preconnect" href="https://cdn.jsdelivr.net">
+<link rel="preconnect" href="https://cdnjs.cloudflare.com">
+<style>
+  :root{--blue:#0a3f78;--muted:#6b7280;--b:#e5e7eb}
+  *{box-sizing:border-box}
+  body{margin:0;font:14px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,Arial;color:#111827;background:#f5f7fb}
+  header{position:sticky;top:0;background:var(--blue);color:#fff;padding:12px 14px;box-shadow:0 6px 16px rgba(0,0,0,.2)}
+  .wrap{max-width:1100px;margin:0 auto;padding:0 14px}
+  .head{display:flex;align-items:center;gap:10px}
+  h1{margin:0;font-size:18px} small{display:block;opacity:.9}
+  main .wrap{margin:16px auto 80px}
+  .card{background:#fff;border:1px solid var(--b);border-radius:14px;padding:14px;box-shadow:0 6px 18px rgba(0,0,0,.06);margin-bottom:12px}
+  .grid{display:grid;gap:12px}
+  @media(min-width:900px){.grid-2{grid-template-columns:1fr 1fr}}
+  .pill{background:#f2f7ff;border:1px solid #cfe3ff;color:#0b3e7c;padding:8px 10px;border-radius:10px;font-weight:700}
+  .q{border:1px solid var(--b);border-radius:12px;padding:10px;margin:8px 0}
+  .q h3{margin:0 0 6px;font-size:14px}
+  .opt{display:flex;gap:8px;flex-wrap:wrap}
+  .opt label{border:1px solid var(--b);border-radius:999px;padding:6px 10px;background:#fff;display:flex;gap:6px;align-items:center}
+  .btn{border:1px solid var(--b);background:#111827;color:#fff;border-radius:10px;padding:8px 12px;cursor:pointer;font-weight:700}
+  .btn.secondary{background:#fff;color:#111827}
+  canvas{width:100%;height:300px}
+  table{width:100%;border-collapse:collapse;display:none}
+  th,td{border-bottom:1px solid var(--b);padding:8px 6px;text-align:left}
+  .cards{display:grid;gap:8px}
+  .cardrow{display:flex;justify-content:space-between;gap:8px}
+  .label{color:var(--muted)}
+  @media(min-width:900px){.cards{display:none}table{display:table}}
+  .note{font-size:12px;color:var(--muted)}
+</style>
+
+<header>
+  <div class="wrap">
+    <div class="head">
+      <div>
+        <h1>Investor Portfolio Proposal</h1>
+        <small>Accuvest Global Advisors</small>
+      </div>
+    </div>
+  </div>
+</header>
+
+<main>
+  <div class="wrap">
+
+    <!-- Data loader -->
+    <section class="card">
+      <h2 style="margin:0 0 6px">Upload Excel (PortfolioMap)</h2>
+      <p class="note">Upload your workbook with a <b>PortfolioMap</b> sheet. I’ll read it in the browser (no server), build the six models, and auto-fix XEMD to Fixed Income &mdash; Emerging Markets Debt.</p>
+      <input id="xlsx" type="file" accept=".xlsx,.xls" />
+      <div id="loadStatus" class="note" style="margin-top:6px;color:#0b3e7c"></div>
+    </section>
+
+    <!-- Questionnaire -->
+    <section class="card">
+      <h2 style="margin:0 0 6px">Questionnaire</h2>
+      <div id="questions"></div>
+      <div style="display:flex;gap:8px;margin-top:8px">
+        <button class="btn" id="btnShow">Show my proposal</button>
+        <button class="btn secondary" id="btnReset">Reset</button>
+      </div>
+    </section>
+
+    <!-- Proposal -->
+    <section id="proposal" class="card" hidden>
+      <div class="grid grid-2" style="margin-bottom:8px">
+        <div class="pill">Investor Profile: <span id="prof">—</span></div>
+        <div class="pill">Equity Tilt Score: <span id="score">—</span></div>
+        <div class="pill">Mix — Eq: <span id="eq">—</span> • FI: <span id="fi">—</span> • Alt: <span id="al">—</span></div>
+      </div>
+      <div class="grid grid-2">
+        <div class="card"><h3>Total Portfolio Mix</h3><canvas id="ct"></canvas></div>
+        <div class="card"><h3>Equity Mix</h3><canvas id="ce"></canvas></div>
+        <div class="card"><h3>Fixed Income Mix</h3><canvas id="cf"></canvas></div>
+        <div class="card"><h3>Alternatives Mix</h3><canvas id="ca"></canvas></div>
+      </div>
+      <div class="card" style="margin-top:10px">
+        <h3 style="margin:0 0 8px">ETF Allocation Table</h3>
+        <div class="cards" id="cards"></div>
+        <table><thead><tr><th>Ticker</th><th>Name</th><th>Category</th><th>Weight</th></tr></thead><tbody id="tb"></tbody></table>
+        <p class="note">For illustration only. Not investment advice.</p>
+      </div>
+    </section>
+
+  </div>
+</main>
+
+<!-- libs -->
+<script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+
+<script>
+/* ---------------- Defaults & state ---------------- */
+let PROFILES = {
+  "Ultra Conservative Investor":[{ticker:"SGOV",weight:100,cat:"Fixed Income",desc:"iShares 0-3 Month Treasury"}],
+  "Conservative Investor":[{ticker:"VYMI",weight:5,cat:"Equity / Dividend",desc:"Sample"},{ticker:"FLXR",weight:20,cat:"Fixed Income",desc:"Sample"},{ticker:"GLD",weight:5,cat:"Alternatives / Gold",desc:"Sample"}],
+  "Income + Growth Investor":[{ticker:"LOGO",weight:10,cat:"Equity / Thematic",desc:"Sample"},{ticker:"XEMD",weight:4,cat:"Fixed Income — Emerging Markets Debt",desc:"Sample"}],
+  "Growth + Income Investor":[{ticker:"LOGO",weight:15,cat:"Equity / Thematic",desc:"Sample"},{ticker:"XEMD",weight:5,cat:"Fixed Income — Emerging Markets Debt",desc:"Sample"}],
+  "Moderate Growth Investor":[{ticker:"QGRW",weight:20,cat:"Equity / Growth",desc:"Sample"},{ticker:"XEMD",weight:2,cat:"Fixed Income — Emerging Markets Debt",desc:"Sample"}],
+  "Pure Growth Investor":[{ticker:"LOGO",weight:25,cat:"Equity / Thematic",desc:"Sample"},{ticker:"HODL",weight:5,cat:"Alternatives / Crypto",desc:"Sample"}]
+};
+
+const QS = [
+  {id:"time",t:"What is your investment time horizon?",o:[["1 year or less",0,"time_horizon:<=1"],["2–3 years",5,"time_horizon:2-3"],["3–5 years",10,"time_horizon:3-5"],["5+ years",15,"time_horizon:5+"]]},
+  {id:"dd",t:"How would you react to a 15% decline in your portfolio?",o:[["Sell immediately",0],["Wait and see",7],["Add more",15]]},
+  {id:"vol",t:"Preferred level of volatility?",o:[["Very low",0],["Moderate",7],["High if potential rewards justify",15]]},
+  {id:"inc",t:"How important is current income vs growth?",o:[["Income only",0],["Balanced",8],["Mostly growth",15]]},
+  {id:"exp",t:"Your investing experience?",o:[["Beginner",2],["Intermediate",8],["Advanced",14]]},
+  {id:"liq",t:"Need for liquidity (access to cash)?",o:[["Very high",0],["Somewhat",7],["Low",12]]},
+  {id:"obj",t:"Primary objective?",o:[["Capital preservation",0],["Growth & income",8],["Capital growth",15]]},
+  {id:"age",t:"Age bracket?",o:[["70+",0],["56–69",6],["41–55",10],["≤40",13]]},
+  {id:"sav",t:"Savings rate (as % income)?",o:[["<5%",2],["5–10%",6],[">10%",12]]},
+  {id:"rr",t:"Risk/return tradeoff preference?",o:[["Avoid losses over gains",0],["Balanced tradeoff",8],["Pursue higher returns despite drawdowns",15]]},
+  {id:"alts",t:"Comfort with alternatives (gold/crypto/etc.)?",o:[["Prefer none",0],["Small sleeve ok",6],["Allocation is fine",10]]}
+];
+
+const $ = s => document.querySelector(s);
+
+/* ---------------- Excel loader ---------------- */
+const loadStatus = document.getElementById('loadStatus');
+document.getElementById('xlsx').addEventListener('change', async (e)=>{
+  const file = e.target.files?.[0];
+  if(!file){ loadStatus.textContent="No file selected."; return; }
+  try{
+    const data = await file.arrayBuffer();
+    const wb = XLSX.read(data);
+    const sheet = wb.Sheets['PortfolioMap'] || wb.Sheets[wb.SheetNames.find(n=>/portfolio\s*map/i.test(n))] || wb.Sheets[wb.SheetNames[0]];
+    if(!sheet){ loadStatus.textContent="Could not find PortfolioMap sheet."; return; }
+    const rows = XLSX.utils.sheet_to_json(sheet,{defval:""});
+    // Discover columns by name (case/space insensitive)
+    const norm = s => String(s||"").trim().toLowerCase().replace(/\s+/g,"");
+    const cols = {};
+    Object.keys(rows[0]||{}).forEach(k=> cols[norm(k)] = k);
+    const cProf = cols["riskprofile"]||cols["profile"]||cols["investorprofile"];
+    const cTic  = cols["ticker"]||cols["symbol"];
+    const cW    = cols["allocation%"]||cols["allocation"]||cols["weight%"]||cols["weight"]||cols["alloc"];
+    const cCat  = cols["assetclasscategory"]||cols["assetclass"]||cols["category"];
+    const cDesc = cols["descriptionofinvestment"]||cols["name"]||cols["etf"]||cols["fundname"];
+    const six = ["Ultra Conservative Investor","Conservative Investor","Income + Growth Investor","Growth + Income Investor","Moderate Growth Investor","Pure Growth Investor"];
+    const map = Object.fromEntries(six.map(s=>[s,[]]));
+    const toNum = v => { const s = String(v||"").replace("%","").trim(); const n = parseFloat(s); return isNaN(n)?0:n; };
+    rows.forEach(r=>{
+      const prof = String(r[cProf]||"").trim();
+      const tic  = String(r[cTic]||"").trim().toUpperCase();
+      if(!prof || !tic || !map.hasOwnProperty(prof)) return;
+      const w    = toNum(r[cW]);
+      const cat  = String(r[cCat]||"").trim();
+      const desc = String(r[cDesc]||"").trim() || tic;
+      const catFixed = tic === "XEMD" ? "Fixed Income — Emerging Markets Debt" : (cat || "");
+      map[prof].push({ticker:tic, weight:w, cat:catFixed, desc});
+    });
+    // Replace defaults with live data
+    PROFILES = map;
+    // Totals check
+    const totals = Object.fromEntries(Object.entries(PROFILES).map(([k,v])=>[k, v.reduce((a,b)=>a+(+b.weight||0),0)]));
+    loadStatus.textContent = "Loaded ✓  Totals: " + Object.entries(totals).map(([k,v])=>`${k}: ${v.toFixed(1)}%`).join("  •  ");
+  }catch(err){
+    console.error(err);
+    loadStatus.textContent = "Error reading Excel. Make sure the sheet is named PortfolioMap.";
+  }
+});
+
+/* ---------------- Questionnaire render ---------------- */
+function renderQs(){
+  const w = document.getElementById('questions');
+  w.innerHTML = '';
+  QS.forEach((q,i)=>{
+    const d = document.createElement('div'); d.className='q';
+    let html = `<h3>${i+1}. ${q.t}</h3><div class="opt">`;
+    q.o.forEach((o,j)=>{
+      const id = `q_${q.id}_${j}`;
+      html += `<label><input type="radio" name="q_${q.id}" id="${id}" value="${o[1]}" data-tag="${o[2]||''}">${o[0]}</label>`;
+    });
+    html += `</div>`; d.innerHTML = html; w.appendChild(d);
+  });
+}
+renderQs();
+document.getElementById('btnReset').onclick = ()=>{
+  document.querySelectorAll('#questions input[type=radio]').forEach(i=>i.checked=false);
+  document.getElementById('proposal').hidden = true;
+};
+
+function profFromScore(s){
+  if(s<=20) return "Conservative Investor";
+  if(s<=40) return "Income + Growth Investor";
+  if(s<=60) return "Growth + Income Investor";
+  if(s<=80) return "Moderate Growth Investor";
+  return "Pure Growth Investor";
+}
+function calc(){
+  let sum=0, hor=null;
+  QS.forEach(q=>{
+    const sel = [...document.querySelectorAll(`input[name="q_${q.id}"]:checked`)].pop();
+    if(sel){ sum += Number(sel.value||0); if(sel.dataset.tag && sel.dataset.tag.startsWith('time_horizon')) hor = sel.dataset.tag.split(':')[1]||null; }
+  });
+  const max = QS.reduce((a,q)=> a + Math.max(...q.o.map(o=>Number(o[1]))), 0) || 1;
+  const pct = Math.round(sum/max*100);
+  if(hor && hor.includes('<=1')) return {s:pct,p:"Ultra Conservative Investor"};
+  return {s:pct,p:profFromScore(pct)};
+}
+
+let CH = {};
+function donut(c,l,d){ return new Chart(c,{type:"doughnut",data:{labels:l,datasets:[{data:d}]},options:{responsive:true,plugins:{legend:{position:"bottom"}}}}); }
+function agg(rows){
+  const b={Equity:0,"Fixed Income":0,Alternatives:0,Cash:0},eq={},fi={},al={},out=[];
+  rows.forEach(r=>{
+    const w=+r.weight||0, cat=(r.cat||'').toLowerCase();
+    out.push(r);
+    if(cat.includes('equity')){ b.Equity+=w; const k=(r.cat.split('/')[1]||'Equity').trim(); eq[k]=(eq[k]||0)+w; }
+    else if(cat.includes('fixed')){ b["Fixed Income"]+=w; fi["Fixed Income"]=(fi["Fixed Income"]||0)+w; }
+    else if(cat.includes('alt')||cat.includes('gold')||cat.includes('crypto')){ b.Alternatives+=w; const k=(r.cat.split('/')[1]||'Alternatives').trim(); al[k]=(al[k]||0)+w; }
+    else if(cat.includes('cash')){ b.Cash+=w; }
+    else { b.Equity+=w; eq.Equity=(eq.Equity||0)+w; }
+  });
+  out.sort((a,b)=>b.weight-a.weight);
+  return {b,eq,fi,al,out};
+}
+function pctMix(b){
+  const t=(b.Equity||0)+(b["Fixed Income"]||0)+(b.Alternatives||0)+(b.Cash||0)||1;
+  const f=v=> (Math.round(v/t*1000)/10).toFixed(1)+'%';
+  return {eq:f(b.Equity||0),fi:f(b["Fixed Income"]||0),al:f(b.Alternatives||0)};
+}
+function table(rows){
+  const tb=document.getElementById('tb'); const cards=document.getElementById('cards');
+  tb.innerHTML=''; cards.innerHTML='';
+  rows.forEach(r=>{
+    const tr=document.createElement('tr');
+    tr.innerHTML = `<td>${r.ticker}</td><td>${r.desc||r.ticker}</td><td>${r.cat||''}</td><td>${r.weight.toFixed(2)}%</td>`;
+    tb.appendChild(tr);
+    const line=document.createElement('div'); line.className='cardrow';
+    line.innerHTML = `<span class="label">${r.ticker}</span><b>${r.weight.toFixed(2)}%</b>`;
+    const s=document.createElement('div'); s.style.flex='1';
+    s.innerHTML = `<div><span class="label">Name</span> ${r.desc||r.ticker}</div>
+                   <div><span class="label">Category</span> ${r.cat||''}</div>`;
+    const row=document.createElement('div'); row.className='cardrow'; row.append(line,s); cards.append(row);
+  });
+}
+
+document.getElementById('btnShow').onclick = ()=>{
+  const {s,p} = calc();
+  document.getElementById('score').textContent = s;
+  document.getElementById('prof').textContent = p;
+  const rows = PROFILES[p]||[];
+  const {b,eq,fi,al,out} = agg(rows);
+  const mix = pctMix(b);
+  document.getElementById('eq').textContent = mix.eq;
+  document.getElementById('fi').textContent = mix.fi;
+  document.getElementById('al').textContent = mix.al;
+  if(CH.t) Object.values(CH).forEach(x=>x.destroy&&x.destroy());
+  CH.t=donut(document.getElementById('ct'),Object.keys(b),Object.values(b));
+  CH.e=donut(document.getElementById('ce'),Object.keys(eq),Object.values(eq));
+  CH.f=donut(document.getElementById('cf'),Object.keys(fi),Object.values(fi));
+  CH.a=donut(document.getElementById('ca'),Object.keys(al));
+  table(out);
+  document.getElementById('proposal').hidden=true; /* hide if no rows */
+  if(rows.length){ document.getElementById('proposal').hidden=false; window.scrollTo({top: document.getElementById('proposal').offsetTop-12, behavior:'smooth'}); }
+};
+</script>
+</html>
